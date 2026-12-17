@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { heroes, menu, newKey, submit, type Pending } from "./api";
+import { heroes, menu, newKey, restorePending, savePending, submit, type Pending } from "./api";
 import { pricePreview } from "./pricing";
 
 const messages: Record<string, string> = {
@@ -18,9 +18,9 @@ function valid(value: string, max: number) {
     Number(value) >= 1 && Number(value) <= max;
 }
 
-function useList<T extends { id: number }>(load: () => Promise<T[]>) {
+function useList<T extends { id: number }>(load: () => Promise<T[]>, initialId?: number) {
   const [rows, setRows] = useState<T[]>([]);
-  const [id, select] = useState<number | null>();
+  const [id, select] = useState<number | null | undefined>(initialId);
   const [state, setState] = useState<"loading" | "ready" | "failed">("loading");
   const loading = useRef(false);
 
@@ -48,13 +48,14 @@ function useList<T extends { id: number }>(load: () => Promise<T[]>) {
 }
 
 export default function App() {
-  const customers = useList(heroes);
-  const items = useList(menu);
+  const [pending, setPending] = useState(restorePending);
+  const order = pending && "itemId" in pending ? pending : null;
+  const customers = useList(heroes, pending?.heroId);
+  const items = useList(menu, order?.itemId);
   const hero = customers.selected;
   const item = items.selected;
-  const [quantity, setQuantity] = useState("1");
-  const [loot, setLoot] = useState("1");
-  const [pending, setPending] = useState<Pending | null>(null);
+  const [quantity, setQuantity] = useState(String(order?.quantity ?? 1));
+  const [loot, setLoot] = useState(pending && "gold" in pending ? String(pending.gold) : "1");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [receipt, setReceipt] = useState("");
@@ -65,9 +66,11 @@ export default function App() {
     lock.current = true;
     setBusy(true);
     setReceipt("");
-    setMessage(operation.path === "/api/v1/orders" ? "Покупаем…" : "Зачисляем…");
+    setMessage("itemId" in operation ? "Покупаем…" : "Зачисляем…");
+    const saved = savePending(operation);
     try {
       const result = await submit(operation);
+      savePending(null);
       setPending(null);
       if (result.code !== undefined) {
         setMessage(messages[result.code] ?? "Операция отклонена");
@@ -86,7 +89,7 @@ export default function App() {
       void customers.refresh();
     } catch {
       setPending(operation);
-      setMessage("Результат неизвестен. Повторите запрос с прежними данными.");
+      setMessage(saved ? "" : "Хранилище вкладки недоступно. Повторите запрос до перезагрузки.");
     } finally {
       lock.current = false;
       setBusy(false);
@@ -102,13 +105,10 @@ export default function App() {
   function buy() {
     if (!hero || !item || !preview) return;
     void send({
-      path: "/api/v1/orders",
-      body: JSON.stringify({
-        idempotency_key: newKey(),
-        adventurer_id: hero.id,
-        item_id: item.id,
-        quantity: Number(quantity),
-      }),
+      key: newKey(),
+      heroId: hero.id,
+      itemId: item.id,
+      quantity: Number(quantity),
       description: `Покупка: ${hero.name}, ${item.name}, ${quantity} шт.`,
     });
   }
@@ -116,8 +116,9 @@ export default function App() {
   function deposit() {
     if (!hero || !lootValid) return;
     void send({
-      path: `/api/v1/adventurers/${hero.id}/loot`,
-      body: JSON.stringify({ idempotency_key: newKey(), gold_earned: Number(loot) }),
+      key: newKey(),
+      heroId: hero.id,
+      gold: Number(loot),
       description: `Лут: ${hero.name}, ${loot} gp`,
     });
   }
@@ -136,8 +137,9 @@ export default function App() {
       {pending && (
         <section>
           <p>{pending.description}</p>
-          <button disabled={busy} onClick={() => void send(pending)}>Повторить запрос</button>
-          <p>Повтор доступен до перезагрузки вкладки.</p>
+          {!busy && <p>Результат неизвестен. Повторите запрос с прежними данными.</p>}
+          <button disabled={busy || customers.state === "loading" || (!!order && items.state === "loading")}
+            onClick={() => void send(pending)}>Повторить запрос</button>
         </section>
       )}
 

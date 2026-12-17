@@ -23,7 +23,7 @@ RUN CGO_ENABLED=0 go build -trimpath -o /server ./cmd/server
 FROM backend AS browser-fixtures
 RUN CGO_ENABLED=0 go test -c -o /tavern.test ./internal/tavern
 
-FROM mcr.microsoft.com/playwright:v1.50.1-noble AS browser-test
+FROM mcr.microsoft.com/playwright:v1.55.1-noble AS browser-test
 WORKDIR /src/web
 COPY web/package*.json ./
 RUN npm ci

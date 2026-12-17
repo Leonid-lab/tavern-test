@@ -43,6 +43,9 @@ test("воин получает отказ при покупке свитка", 
   expect((await response).status()).toBe(403);
   await expect(page.getByText("Свитки может покупать только маг")).toBeVisible();
   expect(await snapshot(request, 1, 2)).toEqual(before);
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Купить" })).toBeEnabled();
+  await expect(page.getByRole("button", { name: "Повторить запрос" })).toHaveCount(0);
 });
 
 test("потерянный чек последнего факела восстанавливается без второго списания", async ({ page, request }) => {
@@ -64,6 +67,11 @@ test("потерянный чек последнего факела восста
   await expect(page.getByText(/Результат неизвестен/)).toBeVisible();
   const after = { gold: before.gold - 4, stock: before.stock - 1 };
   expect(await snapshot(request, 1, 3)).toEqual(after);
+  await page.reload();
+  await expect(page.getByText(/Покупка: Бран, Факел/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Зачислить" })).toBeDisabled();
+  await expect(page.getByRole("radio", { checked: true })).toHaveCount(0);
+  expect(attempts).toHaveLength(1);
   await page.getByRole("button", { name: "Повторить запрос" }).click();
   await expect(page.getByText("Оплачено: 4 gp")).toBeVisible();
   await expect(page.getByText("Баланс:")).toContainText(`${after.gold} gp`);
@@ -80,6 +88,39 @@ test("потерянный чек последнего факела восста
   await page.getByRole("button", { name: "Купить" }).click();
   await expect(page.getByText("Свитки может покупать только маг")).toBeVisible();
   await expect(page.getByText(/Оплачено/)).toHaveCount(0);
+});
+
+test("перезагрузка во время сдачи лута позволяет повторить запрос без второго зачисления", async ({ page, request }) => {
+  const before = await snapshot(request, 2, 1);
+  const attempts: string[] = [];
+  await page.route("**/api/v1/adventurers/2/loot", async route => {
+    attempts.push(route.request().postData() ?? "");
+    if (attempts.length > 1) return route.continue();
+    // Сервер зачисляет лут, но вкладка перезагрузится до получения ответа.
+    await route.fetch();
+  });
+
+  await page.goto("/");
+  await page.getByLabel("Выберите героя").selectOption("2");
+  await page.getByLabel("Золотые монеты").fill("13");
+  await page.getByRole("button", { name: "Зачислить" }).click();
+  const after = { ...before, gold: before.gold + 13 };
+  await expect.poll(() => snapshot(request, 2, 1)).toEqual(after);
+  await page.reload();
+  const retry = page.getByRole("button", { name: "Повторить запрос" });
+  await expect(retry).toBeEnabled();
+  await expect(page.getByLabel("Выберите героя")).toHaveValue("2");
+  await expect(page.getByLabel("Золотые монеты")).toHaveValue("13");
+  await expect(page.getByRole("button", { name: "Купить" })).toBeDisabled();
+  expect(attempts).toHaveLength(1);
+  await retry.click();
+  await expect(page.getByText(/Лут зачислен/)).toContainText(`${after.gold} gp`);
+  expect(attempts).toHaveLength(2);
+  expect(attempts[1]).toBe(attempts[0]);
+  expect(await snapshot(request, 2, 1)).toEqual(after);
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Зачислить" })).toBeEnabled();
+  await expect(retry).toHaveCount(0);
 });
 
 test("сбой меню сохраняет чек и не мешает зачислению лута", async ({ page, request }) => {
@@ -109,7 +150,6 @@ test("сбой меню сохраняет чек и не мешает зачи�
   expect(ordersSent).toBe(1);
   expect(await snapshot(request, 2, 2)).toEqual({ gold: before.gold - 10, stock: before.stock - 1 });
 });
-
 
 test("после продажи последнего факела в другой кассе нужно выбрать товар заново", async ({ page, request }) => {
   await page.goto("/");
