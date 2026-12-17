@@ -1,0 +1,17 @@
+:root { font-family: Georgia, serif; color: #2f251c; background: #f5f0e5; }
+* { box-sizing: border-box; }
+body { margin: 0; }
+main { max-width: 860px; padding: 2rem; margin: auto; }
+header { padding: 2rem; color: #fff6de; background: #3e3024; border-radius: 12px; }
+header span { color: #e5bf74; text-transform: uppercase; letter-spacing: .12em; font-size: .75rem; }
+h1 { margin: .5rem 0; }
+h2 { margin-top: 0; }
+fieldset { border: 0; padding: 0; margin: 0; }
+section { margin: 1rem 0; padding: 1.5rem; border: 1px solid #dfd1b6; background: #fffdf8; border-radius: 12px; }
+label { display: block; margin: .8rem 0; }
+select, input[type=number] { display: block; width: min(100%, 20rem); padding: .6rem; margin-top: .4rem; border: 1px solid #a48f70; border-radius: 5px; font: inherit; background: white; }
+button { border: 0; border-radius: 5px; padding: .7rem 1.2rem; font: inherit; background: #6f4329; color: white; cursor: pointer; }
+button:disabled { opacity: .5; cursor: default; }
+.items { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: .75rem; }
+.item { display: flex; gap: .6rem; padding: 1rem; margin: 0; border: 1px solid #dfd1b6; border-radius: 8px; line-height: 1.6; }
+.notice { margin-top: 1rem; }

@@ -1,0 +1,49 @@
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: tavern
+      POSTGRES_PASSWORD: tavern
+      POSTGRES_DB: tavern_test
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U tavern -d tavern_test"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+  app:
+    build:
+      context: .
+      target: app
+    volumes:
+      - ./migrations:/app/migrations:ro
+    environment:
+      DATABASE_URL: postgres://tavern:tavern@db:5432/tavern_test?sslmode=disable
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "/app/server", "healthcheck"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+  backend-test:
+    build:
+      context: .
+      target: backend-test
+    environment:
+      TEST_DATABASE_URL: postgres://tavern:tavern@db:5432/tavern_test?sslmode=disable
+    depends_on:
+      db:
+        condition: service_healthy
+  browser-test:
+    build:
+      context: .
+      target: browser-test
+    environment:
+      BASE_URL: http://app:8080
+      TEST_DATABASE_URL: postgres://tavern:tavern@db:5432/tavern_test?sslmode=disable
+    depends_on:
+      app:
+        condition: service_healthy

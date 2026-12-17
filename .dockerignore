@@ -1,0 +1,11 @@
+node_modules
+web/dist
+playwright-report
+test-results
+.git
+.env
+.cache
+npm-cache
+
+**/node_modules
+**/dist
